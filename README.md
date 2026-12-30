@@ -4,7 +4,9 @@
 > **Solo para Nintendo DSi con tarjeta SD / microSD (sin flashcart R4).**
 > El binario publicado en **Releases** está compilado exclusivamente para **Nintendo DSi** usando **TWiLight Menu++** desde la ranura SD interna de la consola (con **Unlaunch**). No está pensado para tarjetas R4 ni Nintendo DS Fat/Lite sin modificar la compilación.
 
-Fork en español y optimizado de [OrkunTarlaci/nds-r4-dual-screen-menu](https://github.com/OrkunTarlaci/nds-r4-dual-screen-menu), un menú 3D de doble pantalla que reemplaza el tema **R4** de [TWiLight Menu++](https://github.com/DS-Homebrew/TWiLightMenu). TWiLight Menu++ sigue instalado y se encarga de lanzar tus juegos (NDS vía `nds-bootstrap`, GBA vía `GBARunner2` y GB/GBC vía `GameYob`), manteniendo intactas tus partidas guardadas y ajustes por juego.
+Este proyecto es un **fork en español y optimizado** del proyecto original **[nds-r4-dual-screen-menu](https://github.com/OrkunTarlaci/nds-r4-dual-screen-menu)** creado por **[Orkun Tarlacı (@OrkunTarlaci)](https://github.com/OrkunTarlaci)**. Todo el mérito del diseño original del menú 3D de doble pantalla, los cartuchos, el motor de escenas 3D y la integración con [TWiLight Menu++](https://github.com/DS-Homebrew/TWiLightMenu) pertenece a su creador original.
+
+TWiLight Menu++ sigue instalado y se encarga de lanzar tus juegos (NDS vía `nds-bootstrap`, GBA vía `GBARunner2` y GB/GBC vía `GameYob`), manteniendo intactas tus partidas guardadas y ajustes por juego.
 
 ![Escenas del menú](docs/img/scenes.png)
 
@@ -133,10 +135,10 @@ El binario generado `dualDSi.nds` se copia como `SD:/_nds/TWiLightMenu/r4menu.sr
 
 ## Créditos y licencias
 
-- Proyecto original: [OrkunTarlaci/nds-r4-dual-screen-menu](https://github.com/OrkunTarlaci/nds-r4-dual-screen-menu)
-- [BlocksDS](https://github.com/blocksds/sdk) — SDK de desarrollo para Nintendo DS/DSi
-- [TWiLight Menu++](https://github.com/DS-Homebrew/TWiLightMenu) — Lanzador y `nds-bootloader`
-- **Modelos 3D:** autores de Sketchfab bajo licencia CC BY 4.0 detallados en [models/CREDITS.md](models/CREDITS.md)
-- `bootloader/` y `COPYING`: GNU GPL v2
+- **Creador original:** **[Orkun Tarlacı (@OrkunTarlaci)](https://github.com/OrkunTarlaci)** — autor del proyecto original [OrkunTarlaci/nds-r4-dual-screen-menu](https://github.com/OrkunTarlaci/nds-r4-dual-screen-menu), en el cual se basa este fork.
+- [BlocksDS](https://github.com/blocksds/sdk) — SDK de desarrollo para Nintendo DS/DSi.
+- [TWiLight Menu++](https://github.com/DS-Homebrew/TWiLightMenu) — Lanzador y `nds-bootloader`.
+- **Modelos 3D:** autores de Sketchfab bajo licencia CC BY 4.0 detallados en [models/CREDITS.md](models/CREDITS.md).
+- `bootloader/` y `COPYING`: GNU GPL v2.
 
 Nintendo, Nintendo DS, Nintendo DSi y Game Boy son marcas registradas de sus respectivos propietarios. Este proyecto no está afiliado a Nintendo y no incluye ROMs, portadas ni archivos de audio.
