@@ -16,7 +16,7 @@ TWiLight Menu++ sigue instalado y se encarga de lanzar tus juegos (NDS vía `nds
 
 - **Interfaz 100% en español:** todos los textos, fechas (`Dom–Sáb`, `Ene–Dic`), avisos y controles traducidos y medidos para la pantalla de 256 px, con soporte completo de caracteres españoles (`ÁÉÍÓÚÑ¿¡`).
 - **7 temas en vivo (botón `X`):** `Oscuro`, `Polar` (claro estilo DSi), `Rojo`, `Morado`, `Esmeralda`, `Cyber` y `Dinámico` (adapta el color de acento a la portada de cada juego).
-- **Música de fondo en loop por hardware (0% CPU):** escanea automáticamente todos los archivos `.wav` en `SD:/_macro/bgm/` (hasta 32 canciones), muestra el nombre real del archivo y desplaza los títulos largos con efecto **marquee** (como un estéreo de auto).
+- **Música de fondo en loop por hardware (0% CPU):** escanea automáticamente todos los archivos `.wav` en `SD:/_macro/bgm/` (hasta 32 canciones), muestra el nombre real del archivo y desplaza los títulos largos con efecto **marquee**.
 - **Favoritos (botón `Y`):** marca o desmarca cualquier juego con distintivo dorado y acceso rápido desde la pestaña **`FAV`**.
 - **Navegación rápida para colecciones grandes (hasta 400 juegos):**
   - `▲ / ▼` salta de **10 en 10** juegos.
