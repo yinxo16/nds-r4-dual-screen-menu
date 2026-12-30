@@ -14,9 +14,43 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 FD = "C:/Windows/Fonts/"
-F = lambda n, s: ImageFont.truetype(FD + n, s)
+FONT_MAP = {
+    "seguibl.ttf": [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/system/fonts/Roboto-Regular.ttf",
+    ],
+    "segoeuib.ttf": [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/system/fonts/Roboto-Regular.ttf",
+    ],
+    "seguisb.ttf": [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/system/fonts/SourceSansPro-Regular.ttf",
+        "/system/fonts/Roboto-Regular.ttf",
+    ],
+    "segoeuii.ttf": [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf",
+        "/system/fonts/SourceSansPro-Italic.ttf",
+        "/system/fonts/Roboto-Regular.ttf",
+    ],
+}
 
-CHARS = [chr(c) for c in range(32, 127)] + list("ÇĞİÖŞÜçğıöşü•éÉèêëáàâäíìîïóòôúùûñ™®©")
+
+def F(n, s):
+    p = pathlib.Path(FD + n)
+    if p.exists():
+        return ImageFont.truetype(str(p), s)
+    for cand in FONT_MAP.get(n, []):
+        if pathlib.Path(cand).exists():
+            return ImageFont.truetype(cand, s)
+    raise FileNotFoundError(f"Font not found: {n}")
+
+
+CHARS = [chr(c) for c in range(32, 127)] + list("ÇĞİÖŞÜçğıöşü•éÉèêëáàâäÁíìîïÍóòôÓúùûÚñÑ¿¡™®©")
 
 
 def rgb15(c):
@@ -478,6 +512,8 @@ def motif_ball(d, S, w, h):
 ART = {
     "pokemon fire red": ((235, 80, 40), (130, 20, 25), motif_flame, "FIRE RED", "POKéMON"),
     "pokemon emerald": ((40, 160, 100), (10, 70, 55), motif_gem, "EMERALD", "POKéMON"),
+    "pokemon ruby": ((215, 35, 45), (105, 10, 22), motif_gem, "RUBY", "POKéMON"),
+    "pokemon unbound": ((135, 45, 200), (35, 15, 75), motif_ball, "UNBOUND", "POKéMON"),
     "super mario advance": ((230, 45, 45), (110, 10, 30), motif_star, "MARIO", "SUPER"),
     "mario kart super circuit": ((250, 175, 35), (200, 70, 20), motif_flag, "KART", "SUPER CIRCUIT"),
     "sonic advance 3": ((35, 165, 225), (20, 55, 150), motif_speed, "SONIC 3", "ADVANCE"),

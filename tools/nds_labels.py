@@ -106,7 +106,8 @@ def synth_part(code, size):
     ust beyaz serit + logo alti sablondan, kapak resmi ortada, ESRB / Nintendo / muhur sablondan ayni yerde,
     altta beyaz seritte NTR kodu."""
     from PIL import ImageDraw, ImageFont
-    tpl = real_part("CPUE").resize(size, Image.LANCZOS)
+    ref = "CPUE" if (ROOT / "tools" / "carts" / "CPUE.png").exists() else ("A8NE" if (ROOT / "tools" / "carts" / "A8NE.png").exists() else "AD3P")
+    tpl = real_part(ref).resize(size, Image.LANCZOS)
     W, H = size
     out = Image.new("RGB", (W, H), (250, 250, 250))
     top, bot = int(H * 0.062), int(H * 0.885)         # resim alani (sablon kartta resmin oldugu yer)
@@ -163,7 +164,8 @@ def synth_part(code, size):
     put(0.700, 0.655, 0.958, 0.865, "ellipse", 1)     # Nintendo muhru
     d = ImageDraw.Draw(out)
     d.rectangle((0, bot, W, H), fill=(250, 250, 250))
-    f = ImageFont.truetype("C:/Windows/Fonts/consola.ttf", int(H * 0.075))
+    mono_font = "C:/Windows/Fonts/consola.ttf" if pathlib.Path("C:/Windows/Fonts/consola.ttf").exists() else "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+    f = ImageFont.truetype(mono_font, int(H * 0.075))
     txt = " ".join(f"NTR-{code}-USA").replace("   ", "  ")
     d.text((W * 0.965, (bot + H) / 2 + 1), f"NTR-{code}-USA", font=f, fill=(28, 28, 32), anchor="rm")
     return out
@@ -181,7 +183,8 @@ def full_card(code):
         part = real_part(code)
         part = part.crop((0, int(part.height * 0.055), part.width, part.height))    # kendi bandinin kivrimi disarida
     elif (ROOT / "tools" / "covers" / f"{code}.jpg").exists():
-        part = synth_part(code, real_part("CPUE").size)
+        ref = "CPUE" if (ROOT / "tools" / "carts" / "CPUE.png").exists() else ma.DS_TEMPLATE
+        part = synth_part(code, real_part(ref).size)
         part = part.crop((0, int(part.height * 0.066), part.width, part.height))    # sablonun bant kalintisi disarida
     else:
         return None

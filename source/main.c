@@ -41,8 +41,8 @@
 #define YSMENU_INI      "fat:/TTMenu/YSMenu.ini"
 #define GBAR2_A7        "fat:/_nds/GBARunner2_arm7dldi_ds.nds"
 #define GAMEYOB         "fat:/_nds/TWiLightMenu/emulators/gameyob.nds"
-#define MAX_GAMES       96
-#define MAX_LABELS      48
+#define MAX_GAMES       400
+#define MAX_LABELS      32
 
 #define FX(f) ((s32)((f) * 4096))
 
@@ -69,7 +69,31 @@
 #define P_LINE      RGB15(26, 26, 28)
 
 enum { T_GBA, T_GB, T_GBC, T_NDS };
-enum { TAB_NDS, TAB_GBA, TAB_GB, TAB_N };
+enum { TAB_NDS, TAB_GBA, TAB_GB, TAB_FAV, TAB_N };
+
+// ------------------------------------------------------------------ temas y opciones
+enum { TH_DARK, TH_POLAR, TH_RED, TH_PURPLE, TH_EMERALD, TH_CYBER, TH_DYNAMIC, TH_N };
+typedef struct {
+    const char *name;
+    u16 bg0, bg1, hor, accent, pillBg, text, muted;
+    u8 light, dyn;
+} ThemeDef;
+
+static const ThemeDef THEMES[TH_N] = {
+    { "Oscuro",    RGB15(1, 1, 3),    RGB15(0, 0, 1),    RGB15(1, 1, 4),    RGB15(11, 19, 31), RGB15(4, 5, 8),    RGB15(31, 31, 31), RGB15(17, 19, 23), 0, 0 },
+    { "Polar",     RGB15(27, 28, 30), RGB15(22, 23, 26), RGB15(29, 30, 31), RGB15(6, 15, 29),  RGB15(24, 25, 28), RGB15(3, 4, 6),    RGB15(11, 12, 15), 1, 0 },
+    { "Rojo",      RGB15(4, 0, 1),    RGB15(2, 0, 0),    RGB15(7, 1, 2),    RGB15(30, 6, 7),   RGB15(7, 2, 3),    RGB15(31, 31, 31), RGB15(23, 17, 18), 0, 0 },
+    { "Morado",    RGB15(3, 1, 6),    RGB15(1, 0, 3),    RGB15(6, 2, 11),   RGB15(21, 10, 31), RGB15(6, 3, 10),   RGB15(31, 31, 31), RGB15(20, 17, 24), 0, 0 },
+    { "Esmeralda", RGB15(0, 3, 2),    RGB15(0, 1, 1),    RGB15(1, 6, 4),    RGB15(6, 27, 16),  RGB15(2, 6, 5),    RGB15(31, 31, 31), RGB15(16, 23, 19), 0, 0 },
+    { "Cyber",     RGB15(0, 1, 3),    RGB15(1, 0, 2),    RGB15(1, 5, 8),    RGB15(4, 29, 31),  RGB15(3, 6, 10),   RGB15(31, 31, 31), RGB15(15, 24, 26), 0, 0 },
+    { "Dinámico",  RGB15(1, 1, 3),    RGB15(0, 0, 1),    RGB15(2, 2, 5),    RGB15(11, 19, 31), RGB15(4, 5, 8),    RGB15(31, 31, 31), RGB15(17, 19, 23), 0, 1 },
+};
+
+static int cfgTheme = TH_DARK;
+static int cfgClock12 = 0;
+static int cfg3D = 1;
+static int cfgBgm = 1;
+static inline const ThemeDef *th(void) { return &THEMES[cfgTheme < 0 || cfgTheme >= TH_N ? 0 : cfgTheme]; }
 
 typedef struct {
     char file[128];     // dosya adi
@@ -84,6 +108,8 @@ typedef struct {
     u16 tint;           // oyunun baskin rengi
     u8 cgb;             // GB/GBC rom basligi 0x143
     u8 hasSave;
+    u8 probed;          // 1 = probeGame() tamamlandi (baslik/simge/kayit okundu)
+    u8 fav;             // 1 = favori oyun
     u8 hb;              // homebrew (.nds ama ticari oyun degil): dogrudan baslatilir
     u8 boss;            // ozel 3B sahnesi olan oyun (1: Pokemon Platinum, 2: HeartGold, 3: Black, 4: Mystery Dungeon, 5: Phantom Hourglass, 6: Spirit Tracks, 7..22: _ch.txt karakterleri)
     u8 bgSt, faceSt;    // ASSET_*: arka plan ve net kartus yuzu (menu acikken parca parca okunur)
@@ -592,7 +618,8 @@ static void scanDir(int di)
 // tek oyunun dosya okumalari (kayit var mi, NDS basligi/simgesi, GB renk bayragi); acilista karede bir
 static void probeGame(Game *g)
 {
-    if (g->sep) return;
+    if (g->sep || g->probed) return;
+    g->probed = 1;
     char path[256], sav[256];
     gamePath(g, path, sizeof(path));
     strcpy(sav, path);
@@ -1202,7 +1229,9 @@ static void spr(const glImage *img, int cx, int cy, int sx, int sy, u16 color, i
 
 static void dust(int fade)              // yavasca yukselen, parildayan toz (fade 0..32)
 {
-    u16 col = mixI(C_WHITE, vivid(tintCur, 0.8f), 13);
+    const ThemeDef *td = th();
+    u16 ac = td->dyn ? vivid(tintCur, 0.85f) : td->accent;
+    u16 col = td->light ? mixI(ac, C_WHITE, 12) : mixI(C_WHITE, ac, 13);
     for (int i = 0; i < 12; i++) {
         u32 h = (u32)i * 2654435761u;
         int depth = 90 + (h >> 28) * 10;                             // 90..240 / 256
@@ -1210,18 +1239,19 @@ static void dust(int fade)              // yavasca yukselen, parildayan toz (fad
         int x = ((h >> 8) & 255) + ((sinLerp((s16)(frame * 58 + i * 5215)) * depth * 6) >> 20);
         int tw = ((5 * 256 + 6 * depth) * (154 + (sinLerp((s16)(frame * 227 + i * 8866)) * 102 >> 12)) >> 16) * fade >> 5;
         int s = 205 + (depth * 287 >> 8);
-        spr(dotImg, x, y, s, s, col, tw);
+        spr(dotImg, x, y, s, s, col, td->light ? (tw >> 1) : tw);
     }
 }
 
 // fade: ortam isiginin gucu (0 = bos uzay), glow: kartusun arkasindaki isik
 static void backdrop(float fade, float glow, float gx, float gy)
 {
-    u16 t = vivid(tintCur, 0.80f);
-    u16 top = mixColor(C_BG0, t, 0.08f * fade);
-    u16 hor = mixColor(RGB15(1, 1, 4), t, 0.28f * fade);
-    reflBg = mixI(hor, C_BG1, 11);
-    u16 bot = mixColor(C_BG1, t, 0.05f * fade);
+    const ThemeDef *td = th();
+    u16 t = td->dyn ? vivid(tintCur, 0.85f) : (cfgTheme == TH_DARK ? vivid(tintCur, 0.80f) : td->accent);
+    u16 top = mixColor(td->bg0, t, (td->light ? 0.05f : 0.08f) * fade);
+    u16 hor = mixColor(td->hor, t, (td->light ? 0.10f : 0.28f) * fade);
+    reflBg = mixI(hor, td->bg1, 11);
+    u16 bot = mixColor(td->bg1, t, (td->light ? 0.04f : 0.05f) * fade);
     int fl = FLOOR_SY;
     alpha(31);
     glBoxFilledGradient(0, 0, 255, fl, top, hor, hor, top);
@@ -3514,6 +3544,241 @@ static int carN[TAB_N];
 static int sel[TAB_N];
 static int orderOf[MAX_GAMES];                              // oyunun bolumundeki sirasi
 
+static inline u16 thAccent(void) { return th()->dyn ? vivid(tintCur, 0.90f) : th()->accent; }
+
+static void rebuildFavs(void)
+{
+    carN[TAB_FAV] = 0;
+    for (int i = 0; i < gameCount; i++)
+        if (!games[i].sep && games[i].fav) car[TAB_FAV][carN[TAB_FAV]++] = i;
+    tabCount[TAB_FAV] = carN[TAB_FAV];
+    if (sel[TAB_FAV] >= carN[TAB_FAV]) sel[TAB_FAV] = carN[TAB_FAV] > 0 ? carN[TAB_FAV] - 1 : 0;
+}
+
+// ================================================================== musica de fondo (hardware DMA, 0% CPU)
+// Escanea /_macro/bgm/*.wav (o /_macro/bgm.wav), reproduce en loop por hardware hasta 2 MB en DSi
+#define MAX_BGM 32
+static char bgmFiles[MAX_BGM][128];
+static char bgmNames[MAX_BGM][96];
+static int bgmCount = 0;
+static char cfgBgmFile[128] = "";
+static int cfgBgmSet = 0;
+static u8 *bgmBuf = NULL;
+static u32 bgmSize = 0;
+static u16 bgmFreq = 16000;
+static SoundFormat bgmFmt = SoundFormat_16Bit;
+static int bgmCh = -1;
+static int bgmEnabled = 0;
+static int bgmMarqueeT = 0;
+
+static void cfgLoad(void)
+{
+    char path[96];
+    snprintf(path, sizeof(path), "%s/_macro/config.txt", dev);
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    char line[160];
+    while (fgets(line, sizeof(line), f)) {
+        int len = strlen(line);
+        while (len > 0 && (line[len - 1] == '\r' || line[len - 1] == '\n')) line[--len] = 0;
+        int v = 0;
+        if (sscanf(line, "theme=%d", &v) == 1 && v >= 0 && v < TH_N) cfgTheme = v;
+        else if (sscanf(line, "clock12=%d", &v) == 1) cfgClock12 = v ? 1 : 0;
+        else if (sscanf(line, "scene3d=%d", &v) == 1) cfg3D = v ? 1 : 0;
+        else if (strncmp(line, "bgm=", 4) == 0) {
+            cfgBgmSet = 1;
+            if (strcasecmp(line + 4, "OFF") == 0 || strcmp(line + 4, "0") == 0) {
+                cfgBgm = 0;
+                cfgBgmFile[0] = 0;
+            } else {
+                snprintf(cfgBgmFile, sizeof(cfgBgmFile), "%s", line + 4);
+            }
+        }
+    }
+    fclose(f);
+}
+
+static void cfgSave(void)
+{
+    char path[96];
+    snprintf(path, sizeof(path), "%s/_macro/config.txt", dev);
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    const char *bf = (cfgBgm > 0 && cfgBgm <= bgmCount) ? bgmFiles[cfgBgm - 1] : "OFF";
+    fprintf(f, "theme=%d\nclock12=%d\nscene3d=%d\nbgm=%s\n", cfgTheme, cfgClock12, cfg3D, bf);
+    fclose(f);
+}
+
+static int cmpBgm(const void *a, const void *b)
+{
+    return strcasecmp((const char *)a, (const char *)b);
+}
+
+static void bgmScan(void)
+{
+    bgmCount = 0;
+    char dirp[96];
+    snprintf(dirp, sizeof(dirp), "%s/_macro/bgm", dev);
+    DIR *d = opendir(dirp);
+    if (d) {
+        struct dirent *e;
+        while ((e = readdir(d)) && bgmCount < MAX_BGM) {
+            if (e->d_name[0] == '.') continue;
+            const char *x = ext(e->d_name);
+            if (strcasecmp(x, ".wav") != 0) continue;
+            snprintf(bgmFiles[bgmCount], sizeof(bgmFiles[0]), "%s", e->d_name);
+            bgmCount++;
+        }
+        closedir(d);
+    }
+    if (bgmCount > 1) qsort(bgmFiles, bgmCount, sizeof(bgmFiles[0]), cmpBgm);
+    if (bgmCount == 0) {
+        snprintf(dirp, sizeof(dirp), "%s/_macro/bgm.wav", dev);
+        if (access(dirp, F_OK) == 0) {
+            strcpy(bgmFiles[0], "../bgm.wav");
+            bgmCount = 1;
+        }
+    }
+    for (int i = 0; i < bgmCount; i++) {
+        const char *fn = bgmFiles[i];
+        const char *sl = strrchr(fn, '/');
+        if (sl) fn = sl + 1;
+        snprintf(bgmNames[i], sizeof(bgmNames[0]), "%s", fn);
+        char *dot = strrchr(bgmNames[i], '.');
+        if (dot) *dot = 0;
+    }
+    if (bgmCount == 0) { cfgBgm = 0; return; }
+    if (!cfgBgmSet) { cfgBgm = 1; return; }
+    if (cfgBgmFile[0] == 0) { cfgBgm = 0; return; }
+    cfgBgm = 1;
+    for (int i = 0; i < bgmCount; i++) {
+        if (strcasecmp(bgmFiles[i], cfgBgmFile) == 0) { cfgBgm = i + 1; break; }
+    }
+}
+
+static void bgmStop(void)
+{
+    if (bgmCh >= 0) { soundKill(bgmCh); bgmCh = -1; }
+}
+
+static void bgmFree(void)
+{
+    bgmStop();
+    if (bgmBuf) { free(bgmBuf); bgmBuf = NULL; bgmSize = 0; }
+}
+
+static void bgmStart(void)
+{
+    if (!bgmBuf || !bgmSize || cfgBgm <= 0) return;
+    if (!bgmEnabled) { soundEnable(); bgmEnabled = 1; }
+    bgmStop();
+    bgmCh = soundPlaySample(bgmBuf, bgmFmt, bgmSize, bgmFreq, 96, 64, true, 0);
+}
+
+static void bgmLoad(void)
+{
+    bgmFree();
+    if (cfgBgm <= 0 || cfgBgm > bgmCount) return;
+    char path[256];
+    if (strncmp(bgmFiles[cfgBgm - 1], "../", 3) == 0)
+        snprintf(path, sizeof(path), "%s/_macro/%s", dev, bgmFiles[cfgBgm - 1] + 3);
+    else
+        snprintf(path, sizeof(path), "%s/_macro/bgm/%s", dev, bgmFiles[cfgBgm - 1]);
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    u8 hdr[12];
+    if (fread(hdr, 1, 12, f) != 12 || memcmp(hdr, "RIFF", 4) || memcmp(hdr + 8, "WAVE", 4)) { fclose(f); return; }
+    u16 fmt = 0, ch = 0, bits = 0;
+    u32 rate = 0, dataOff = 0, dataLen = 0;
+    while (1) {
+        u8 chdr[8];
+        if (fread(chdr, 1, 8, f) != 8) break;
+        u32 clen = chdr[4] | ((u32)chdr[5] << 8) | ((u32)chdr[6] << 16) | ((u32)chdr[7] << 24);
+        long pos = ftell(f);
+        if (!memcmp(chdr, "fmt ", 4) && clen >= 16) {
+            u8 fb[16];
+            if (fread(fb, 1, 16, f) == 16) {
+                fmt = fb[0] | (fb[1] << 8);
+                ch = fb[2] | (fb[3] << 8);
+                rate = fb[4] | ((u32)fb[5] << 8) | ((u32)fb[6] << 16) | ((u32)fb[7] << 24);
+                bits = fb[14] | (fb[15] << 8);
+            }
+        } else if (!memcmp(chdr, "data", 4)) {
+            dataOff = (u32)pos;
+            dataLen = clen;
+            break;
+        }
+        fseek(f, pos + clen + (clen & 1), SEEK_SET);
+    }
+    u32 maxBytes = isDSiMode() ? (2048 * 1024) : (384 * 1024);
+    if (fmt != 1 || ch != 1 || (bits != 8 && bits != 16) || rate < 4000 || rate > 44100 || !dataLen) { fclose(f); return; }
+    if (dataLen > maxBytes) dataLen = maxBytes & ~3u;
+    dataLen &= ~3u;
+    u8 *buf = memalign(32, dataLen);
+    if (!buf) { fclose(f); return; }
+    fseek(f, dataOff, SEEK_SET);
+    size_t got = fread(buf, 1, dataLen, f);
+    fclose(f);
+    if (got < 64) { free(buf); return; }
+    got &= ~3u;
+    if (bits == 8) {
+        for (size_t i = 0; i < got; i++) buf[i] ^= 0x80;    // WAV 8-bit unsigned -> DS signed
+        bgmFmt = SoundFormat_8Bit;
+    } else {
+        bgmFmt = SoundFormat_16Bit;
+    }
+    DC_FlushRange(buf, got);
+    bgmBuf = buf;
+    bgmSize = (u32)got;
+    bgmFreq = (u16)rate;
+    if (cfgBgm > 0) bgmStart();
+}
+
+static void favLoad(void)
+{
+    char path[96];
+    snprintf(path, sizeof(path), "%s/_macro/favs.txt", dev);
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    char line[160];
+    while (fgets(line, sizeof(line), f)) {
+        int len = strlen(line);
+        while (len > 0 && (line[len - 1] == '\r' || line[len - 1] == '\n')) line[--len] = 0;
+        if (!len) continue;
+        for (int i = 0; i < gameCount; i++)
+            if (!games[i].sep && strcasecmp(games[i].file, line) == 0) games[i].fav = 1;
+    }
+    fclose(f);
+    rebuildFavs();
+}
+
+static void favSave(void)
+{
+    char path[96];
+    snprintf(path, sizeof(path), "%s/_macro/favs.txt", dev);
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    for (int i = 0; i < gameCount; i++)
+        if (!games[i].sep && games[i].fav) fprintf(f, "%s\n", games[i].file);
+    fclose(f);
+}
+
+static int visTabs(int out[TAB_N])
+{
+    int n = 0;
+    for (int t = 0; t < TAB_N; t++) if (carN[t] > 0) out[n++] = t;
+    if (!n) { out[0] = TAB_NDS; n = 1; }
+    return n;
+}
+
+static int nextTab(int cur, int dir)
+{
+    int vt[TAB_N], vn = visTabs(vt);
+    int idx = 0;
+    for (int i = 0; i < vn; i++) if (vt[i] == cur) { idx = i; break; }
+    return vt[(idx + dir + vn) % vn];
+}
+
 static void buildLists(void)
 {
     memset(carN, 0, sizeof(carN));
@@ -3522,6 +3787,7 @@ static void buildLists(void)
             orderOf[i] = carN[games[i].tab];
             car[games[i].tab][carN[games[i].tab]++] = i;
         }
+    rebuildFavs();
     memset(sel, 0, sizeof(sel));
 }
 static Game *gameAt(int t, int k) { return &games[car[t][k]]; }
@@ -3530,8 +3796,8 @@ static const char *sysName2(int type)
 {
     return type == T_NDS ? "Nintendo DS" : (type == T_GBA ? "Game Boy Advance" : (type == T_GBC ? "Game Boy Color" : "Game Boy"));
 }
-static const char *tabLong[TAB_N] = { "Nintendo DS oyunları", "Game Boy Advance oyunları", "Game Boy oyunları" };
-static const char *tabName[TAB_N] = { "NDS", "GBA", "GB" };
+static const char *tabLong[TAB_N] = { "Juegos de Nintendo DS", "Juegos de Game Boy Advance", "Juegos de Game Boy", "Juegos favoritos" };
+static const char *tabName[TAB_N] = { "NDS", "GBA", "GB", "FAV" };
 
 // ================================================================== alt ekran: 3B kartuslar (dokunmatik)
 static float flowVel = 0;                                   // seridin hizi: kartuslar harekete dogru hafif yatar
@@ -3593,38 +3859,57 @@ static void flow(float pos, float introF, float explode, int skipCenter, int bum
     }
 }
 
-// alt ekranin ust kenari: bolum dugmeleri (dokunulur); renkli isaret yeni bolume kayar
-static void tabRect(int t, int *x0, int *x1)
+// alt ekranin ust kenari: bolum dugmeleri (dokunulur); yalniz dolu bolumler gosterilir
+static void tabRectVis(int vi, int vn, int *x0, int *x1)
 {
-    int w = 60, sx = 128 - (w * TAB_N) / 2;
-    *x0 = sx + t * w;
+    int w = vn >= 4 ? 56 : 60, sx = 128 - (w * vn) / 2;
+    *x0 = sx + vi * w;
     *x1 = *x0 + w - 1;
 }
+
+static char jumpChar = 0;
+static int jumpT = 0;
+
 static void bottomOverlay(float a)
 {
+    int vt[TAB_N], vn = visTabs(vt);
+    int curVi = 0;
+    for (int i = 0; i < vn; i++) if (vt[i] == curTab) { curVi = i; break; }
     static float mark = -1;
-    if (mark < 0) mark = curTab;
-    mark += (curTab - mark) * 0.28f;
+    if (mark < 0 || mark >= vn) mark = curVi;
+    mark += (curVi - mark) * 0.28f;
     if (a <= 0) return;
     int A = (int)(31 * a);
-    u16 t = vivid(tintCur, 0.85f);
+    const ThemeDef *td = th();
+    u16 ac = thAccent();
+    int w = vn >= 4 ? 56 : 60;
     int sx0, sx1, ex0, ex1;
-    tabRect(0, &sx0, &sx1);
-    tabRect(TAB_N - 1, &ex0, &ex1);
-    pill(sx0 - 3, 3, ex1 + 3, 21, RGB15(4, 5, 8), (int)(26 * a));
-    int mx = sx0 + (int)(mark * 60 + 0.5f);
-    pill(mx + 1, 5, mx + 58, 19, mixI(t, C_BLACK, 11), A);
-    for (int k = 0; k < TAB_N; k++) {
-        int x0, x1;
-        tabRect(k, &x0, &x1);
+    tabRectVis(0, vn, &sx0, &sx1);
+    tabRectVis(vn - 1, vn, &ex0, &ex1);
+    pill(sx0 - 3, 3, ex1 + 3, 21, td->pillBg, (int)(26 * a));
+    int mx = sx0 + (int)(mark * w + 0.5f);
+    pill(mx + 1, 5, mx + w - 2, 19, td->light ? ac : mixI(ac, C_BLACK, 11), A);
+    for (int i = 0; i < vn; i++) {
+        int k = vt[i], x0, x1;
+        tabRectVis(i, vn, &x0, &x1);
         char lbl[16];
-        snprintf(lbl, sizeof(lbl), "%s %d", tabName[k], tabCount[k]);
-        float on = clampf(1 - fabsf(mark - k), 0, 1);
-        drawText(0, (x0 + x1) / 2, 4, lbl, mixColor(RGB15(20, 22, 25), C_WHITE, on), A, 1);
+        snprintf(lbl, sizeof(lbl), "%s %d", tabName[k], carN[k]);
+        float on = clampf(1 - fabsf(mark - i), 0, 1);
+        u16 offCol = td->light ? td->muted : RGB15(20, 22, 25);
+        drawText(0, (x0 + x1) / 2, 4, lbl, mixColor(offCol, C_WHITE, on), A, 1);
+    }
+    // harf atlama gostergesi (B + sol/sag)
+    if (jumpT > 0) {
+        float ja = clampf(jumpT / 15.0f, 0, 1);
+        char jb[4] = { jumpChar, 0, 0, 0 };
+        roundBox(112, 30, 144, 52, td->pillBg, (int)(28 * ja));
+        drawText(0, 128, 34, jb, ac, (int)(31 * ja), 1);
+        jumpT--;
     }
     // alt ipucu
-    drawText(0, 128, 177, carN[curTab] ? "Kaydır: seç   •   Ortadakine dokun: oyna" : "Bu bölümde oyun yok",
-             RGB15(20, 22, 25), (int)(A * 0.85f), 1);
+    u16 hintCol = td->light ? td->muted : RGB15(20, 22, 25);
+    drawText(0, 128, 177, carN[curTab] ? "Desliza: elegir  •  Y: fav  •  X: opciones" : "No hay juegos aquí",
+             hintCol, (int)(A * 0.85f), 1);
 }
 
 // ================================================================== ust ekran: vitrin
@@ -3662,17 +3947,19 @@ static int wrapText(int f, const char *s, char lines[4][72], int maxW, int maxLi
 
 static void drawStatusTop(void)
 {
-    static const char *gun[7] = { "Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt" };
-    static const char *ay[12] = { "Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara" };
+    static const char *gun[7] = { "Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb" };
+    static const char *ay[12] = { "Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic" };
     ly = &lyTop;
     lyClear(ly);
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
-    char clk[8], dt[24];
-    snprintf(clk, sizeof(clk), "%02d:%02d", t->tm_hour % 24, t->tm_min % 60);
+    char clk[16], dt[24];
+    int hr = t->tm_hour % 24;
+    if (cfgClock12) snprintf(clk, sizeof(clk), "%d:%02d%s", (hr % 12) ? (hr % 12) : 12, t->tm_min % 60, hr >= 12 ? "p" : "a");
+    else snprintf(clk, sizeof(clk), "%02d:%02d", hr, t->tm_min % 60);
     snprintf(dt, sizeof(dt), "%d %s %s", t->tm_mday, ay[t->tm_mon % 12], gun[t->tm_wday % 7]);
     lyTextS(FS, 8, 2, "Nintendo", C_TEXT, 0);
-    lyTextS(FS, 8 + textWidth(FS, "Nintendo") + 3, 2, CONSOLE_NAME, RGB15(14, 22, 31), 0);
+    lyTextS(FS, 8 + textWidth(FS, "Nintendo") + 3, 2, CONSOLE_NAME, thAccent(), 0);
     // pil: DS yalnizca yuksek/dusuk bildirir
     static int lowSince = -1;
     u32 bat = getBatteryLevel();
@@ -3701,17 +3988,17 @@ static void drawHints(const char *msg)                          // msg: tus ipuc
     if (msg) { lyTextS(FS, 128, y - 1, msg, C_TEXT, 1); return; }
     static const struct { const char *k, *t; int w; } H[3] = {
 #ifdef TWILIGHT
-        { "A", "Oyna", 14 }, { "SELECT", "Ayarlar", 42 }, { "START", "TWiLight", 38 },
+        { "A", "Jugar", 14 }, { "SELECT", "Ajustes", 42 }, { "START", "TWiLight", 38 },
 #else
-        { "A", "Oyna", 14 }, { "SELECT", "Parlaklık", 42 }, { "START", "YSMenu", 38 },
+        { "A", "Jugar", 14 }, { "SELECT", "Brillo", 42 }, { "START", "YSMenu", 38 },
 #endif
     };
-    int x = 12;
+    int x = 8;
     for (int i = 0; i < 3; i++) {
         lyRound(x, y, x + H[i].w - 1, y + 13, 7, i ? RGB15(9, 10, 14) : C_WHITE, 32);
         lyText(FS, x + H[i].w / 2, y - 1, H[i].k, i ? C_TEXT : C_INK, 32, 1);
         lyTextS(FS, x + H[i].w + 3, y - 1, H[i].t, i ? RGB15(23, 24, 27) : C_TEXT, 0);
-        x += H[i].w + 3 + textWidth(FS, H[i].t) + 10;
+        x += H[i].w + 3 + textWidth(FS, H[i].t) + 7;
     }
 }
 
@@ -3771,10 +4058,10 @@ static void composeStage(const Game *g, int st)
 {
     if (st == 0) { lyClear(ly); return; }
     if (!g) {
-        if (st == 1) lyTextS(FL, 128, 78, "Bu bölümde oyun yok", C_TEXT, 1);
+        if (st == 1) lyTextS(FL, 128, 78, "No hay juegos aquí", C_TEXT, 1);
         return;
     }
-    u16 t = vivid(g->tint, 0.85f);
+    u16 t = th()->dyn ? vivid(g->tint, 0.85f) : (cfgTheme == TH_DARK ? vivid(g->tint, 0.85f) : th()->accent);
     int ix = 14, iy = 30, cx = 102;
     if (st == 1) {
         int h = g->tile ? g->tileH + 8 : 72;
@@ -3793,11 +4080,16 @@ static void composeStage(const Game *g, int st)
             }
         }
     } else if (st == 4) {
-        // sistem rozeti + baslik: buyuk yaziyla 2 satira sigmazsa orta boy
+        // sistem rozeti + 3D rozeti + baslik
         const char *sys = sysName2(g->type);
         int w1 = textWidth(FS, sys) + 14;
         lyRound(cx, 27, cx + w1 - 1, 41, 7, mixI(t, C_BLACK, 12), 32);
         lyText(FS, cx + w1 / 2, 27, sys, C_WHITE, 32, 1);
+        if (g->boss > 0 && cx + w1 + 26 <= 252) {
+            int bx = cx + w1 + 4;
+            lyRound(bx, 27, bx + 22, 41, 7, RGB15(24, 15, 3), 32);
+            lyText(FS, bx + 11, 27, "3D", C_WHITE, 32, 1);
+        }
     } else if (st < 7) {
         static int tyEnd;                                       // basligin bittigi yer (sonraki asama icin)
         char lines[4][72];
@@ -3819,13 +4111,18 @@ static void composeStage(const Game *g, int st)
         }
         if (g->hasSave) {
             lyRound(cx, ty + 5, cx + 6, ty + 11, 3, RGB15(11, 28, 13), 32);
-            lyTextS(FS, cx + 11, ty, "Kayıt var", RGB15(25, 27, 28), 0);
+            lyTextS(FS, cx + 11, ty, "Partida guardada", RGB15(25, 27, 28), 0);
+            ty += 15;
+        }
+        if (g->fav) {
+            lyRound(cx, ty + 5, cx + 6, ty + 11, 3, RGB15(31, 24, 4), 32);
+            lyTextS(FS, cx + 11, ty, "Favorito", RGB15(31, 27, 14), 0);
         }
     } else {                                                    // alt bant: bolum, sira ve ilerleme cizgisi
-        int k = orderOf[g - games], n = carN[g->tab];
+        int k = curTab == TAB_FAV ? sel[TAB_FAV] : orderOf[g - games], n = carN[curTab];
         char cnt[24];
         snprintf(cnt, sizeof(cnt), "%d / %d", k + 1, n);
-        lyTextS(FS, 12, 136, tabLong[g->tab], RGB15(25, 26, 29), 0);
+        lyTextS(FS, 12, 136, tabLong[curTab], RGB15(25, 26, 29), 0);
         lyTextS(FS, 243, 136, cnt, C_WHITE, 2);
         int tw = n > 0 ? 232 / n : 232;
         if (tw < 14) tw = 14;
@@ -4028,7 +4325,7 @@ static void brightSave(void)
     long n;
     char *buf = iniRead(&n);
     if (buf && brightPut(buf, n) && iniSave(buf, n)) brightSaved = bright;
-    else setToast("Parlaklık kaydedilemedi\nBu açılışta yine de geçerli", 180);
+    else setToast("No se guardó el brillo\nSe aplica en esta sesión", 180);
     free(buf);
 }
 #define PANEL_X0 30
@@ -4047,7 +4344,7 @@ static void brightPanel(void)
     roundBox(PANEL_X0, y, PANEL_X1, y + 66, RGB15(4, 5, 8), A * 30 / 31);
     char m[32];
     snprintf(m, sizeof(m), "%d / 4", bright);
-    drawText(0, PANEL_X0 + 12, y + 5, "Parlaklık", C_WHITE, A, 0);
+    drawText(0, PANEL_X0 + 12, y + 5, "Brillo", C_WHITE, A, 0);
     drawText(0, PANEL_X1 - 12, y + 5, m, RGB15(31, 27, 14), A, 2);
     // gunes: seviye arttikca buyur
     int cx = PANEL_X0 + 23, cy = y + 34, r = 9 + (int)(lev * 0.8f);
@@ -4061,7 +4358,7 @@ static void brightPanel(void)
         float on = clampf(lev - i, 0, 1);
         pill(SEG_X(i), y + 28, SEG_X(i) + 31, y + 39, mixColor(RGB15(9, 10, 14), RGB15(31, 27, 14), on), A);
     }
-    drawText(0, 128, y + 47, brightOk ? "Oyunlarda da geçerli" : "Bu konsolda parlaklık ayarı yok", RGB15(20, 22, 25), A, 1);
+    drawText(0, 128, y + 47, brightOk ? "También se aplica en juegos" : "Sin control de brillo aquí", RGB15(20, 22, 25), A, 1);
 }
 
 #endif
@@ -4103,7 +4400,7 @@ static void fadeTop(int v) { if (v != subFade) { subFade = v; subFadeSet = 1; } 
 static void launchAnim(const Game *g, float pos)
 {
     u16 t = vivid(tintCur, 0.85f);
-    topHints("Başlatılıyor...");
+    topHints("Iniciando...");
     for (int f = 0; f <= 50; f++) {
         float tt = f / 60.0f;
         float k1 = easeInOut(span(tt, 0.0f, 0.30f));
@@ -4328,13 +4625,13 @@ static void twlRun(void)
     DC_FlushAll();
     if (isDSiMode() && consoleModel == 0 && dev[0] == 's') {
         unlaunchBoot("sdmc:" TWL_MAIN);
-        setToast("DSi yeniden başlatılamadı", 240);
+        setToast("No se pudo reiniciar la DSi", 240);
         fadeTop(0);
         return;
     }
     char path[96];
     const char *argv[1] = { devPath(path, sizeof(path), TWL_MAIN) };
-    runFile(path, 1, argv, "TWiLight açılamadı (hata %d)");
+    runFile(path, 1, argv, "Error al abrir TWiLight (%d)");
 }
 
 static int needFile(const char *p, const char *msg)
@@ -4351,22 +4648,23 @@ static void launchGame(Game *g, float pos)
     int ok, sd = dev[0] == 's';
     gamePath(g, rom, sizeof(rom));
     assetAbort();                                           // acik dosya kalmasin
-    if (!needFile(TWL_MAIN, "TWiLight Menu++ bulunamadı")) return;
+    bgmStop();
+    if (!needFile(TWL_MAIN, "No se encontró TWiLight Menu++")) return;
     if (g->type == T_NDS) ok = twlSelect(rom, g->hb ? LT_DIRECT : LT_GAME, 0, "");
     else if (g->type != T_GBA) {
-        if (!needFile(TWL_DIR "/emulators/gameyob.nds", "GameYob bulunamadı")) return;
+        if (!needFile(TWL_DIR "/emulators/gameyob.nds", "No se encontró GameYob")) return;
         ok = twlSelect(rom, LT_GAMEYOB, 0, rom);
     } else if (!sd) ok = twlSelect(rom, LT_GBAR2, 0, rom);
     else {                                                  // DSi: GBARunner2, nds-bootstrap icinden acilir
         const char *r = iniInt("CONSOLE_MODEL", 0) > 0 ? "/_nds/GBARunner2_arm7dldi_3ds.nds" : "/_nds/GBARunner2_arm7dldi_dsi.nds";
-        if (!needFile(r, "GBARunner2 bulunamadı") || !needFile("/_nds/nds-bootstrap-hb-release.nds", "nds-bootstrap bulunamadı")) return;
+        if (!needFile(r, "No se encontró GBARunner2") || !needFile("/_nds/nds-bootstrap-hb-release.nds", "No se encontró nds-bootstrap")) return;
         const KV kv[] = {
             { "DSI_MODE", "0" }, { "NDS_PATH", devPath(gbar, sizeof(gbar), r) }, { "HOMEBREW_ARG", rom },
             { "RAM_DRIVE_PATH", "" }, { "BOOST_CPU", "1" }, { "BOOST_VRAM", "0" },
         };
         ok = iniSet(BOOT_INI, "[NDS-BOOTSTRAP]", kv, sizeof(kv) / sizeof(kv[0])) && twlSelect(rom, LT_GAME, 1, rom);
     }
-    if (!ok) { setToast("TWiLight ayarı yazılamadı", 200); return; }
+    if (!ok) { setToast("Error al guardar ajustes", 200); return; }
     textWrite(LAST_TXT, rom + strlen(dev), strlen(rom) - strlen(dev));
     launchAnim(g, pos);
     twlRun();
@@ -4378,9 +4676,10 @@ static void launchTwl(int menu)
     char path[96];
     const char *f = menu ? TWL_DIR "/dsimenu.srldr" : TWL_DIR "/settings.srldr";
     assetAbort();
-    if (!needFile(f, "TWiLight Menu++ bulunamadı") || !needFile(TWL_MAIN, "TWiLight Menu++ bulunamadı")) return;
-    if (!twlSelect(devPath(path, sizeof(path), f), LT_DIRECT, 0, "")) { setToast("TWiLight ayarı yazılamadı", 200); return; }
-    fadeOut2(menu ? "TWiLight açılıyor..." : "Ayarlar açılıyor...");
+    bgmStop();
+    if (!needFile(f, "No se encontró TWiLight Menu++") || !needFile(TWL_MAIN, "No se encontró TWiLight Menu++")) return;
+    if (!twlSelect(devPath(path, sizeof(path), f), LT_DIRECT, 0, "")) { setToast("Error al guardar ajustes", 200); return; }
+    fadeOut2(menu ? "Abriendo TWiLight..." : "Abriendo ajustes...");
     twlRun();
 }
 #else
@@ -4390,36 +4689,150 @@ static void launchGame(Game *g, float pos)
     gamePath(g, rom, sizeof(rom));
     assetAbort();                                           // acik dosya kalmasin
     if (g->type == T_NDS) {
-        if (access(YSMENU_KERNEL, F_OK) != 0) { setToast("YSMenu çekirdeği bulunamadı\n_macro/ysmenu.dat", 220); return; }
-        if (!setAutoBoot(rom + strlen(dev))) { setToast("YSMenu.ini güncellenemedi", 200); return; }
+        if (access(YSMENU_KERNEL, F_OK) != 0) { setToast("Falta el núcleo de YSMenu\n_macro/ysmenu.dat", 220); return; }
+        if (!setAutoBoot(rom + strlen(dev))) { setToast("No se actualizó YSMenu.ini", 200); return; }
         launchAnim(g, pos);
         const char *argv[1] = { YSMENU_KERNEL };
-        runFile(YSMENU_KERNEL, 1, argv, "YSMenu açılamadı (hata %d)");
+        runFile(YSMENU_KERNEL, 1, argv, "Error al abrir YSMenu (%d)");
         return;
     }
     const char *emu = g->type == T_GBA ? GBAR2_A7 : GAMEYOB;
-    if (access(emu, F_OK) != 0) { setToast("Emülatör bulunamadı", 180); return; }
+    if (access(emu, F_OK) != 0) { setToast("No se encontró el emulador", 180); return; }
     launchAnim(g, pos);
     const char *argv[2] = { emu, rom };
-    runFile(emu, 2, argv, "Açılamadı (hata %d)");
+    runFile(emu, 2, argv, "Error al abrir (%d)");
 }
 
 static void launchYSMenu(void)
 {
     assetAbort();
-    if (access(YSMENU_KERNEL, F_OK) != 0) { setToast("YSMenu çekirdeği bulunamadı", 200); return; }
-    if (!setAutoBoot("/01 - Games/")) { setToast("YSMenu.ini güncellenemedi", 200); return; }
-    fadeOut2("YSMenu açılıyor...");
+    if (access(YSMENU_KERNEL, F_OK) != 0) { setToast("Falta el núcleo de YSMenu", 200); return; }
+    if (!setAutoBoot("/01 - Games/")) { setToast("No se actualizó YSMenu.ini", 200); return; }
+    fadeOut2("Abriendo YSMenu...");
     const char *argv[1] = { YSMENU_KERNEL };
-    runFile(YSMENU_KERNEL, 1, argv, "YSMenu açılamadı (hata %d)");
+    runFile(YSMENU_KERNEL, 1, argv, "Error al abrir YSMenu (%d)");
 }
 #endif
+
+// ================================================================== panel de opciones (X)
+static int optOpen = 0, optRow = 0;
+
+static char firstAlpha(const Game *g)
+{
+    const char *s = g->title;
+    while (*s && !((*s >= 'A' && *s <= 'Z') || (*s >= 'a' && *s <= 'z') || (*s >= '0' && *s <= '9'))) s++;
+    char c = *s ? *s : '#';
+    if (c >= 'a' && c <= 'z') c -= 32;
+    return c;
+}
+
+static void jumpLetter(int dir)
+{
+    int n = carN[curTab];
+    if (n <= 1) return;
+    int cur = sel[curTab];
+    char c0 = firstAlpha(gameAt(curTab, cur));
+    for (int step = 1; step < n; step++) {
+        int idx = cur + dir * step;
+        if (idx < 0 || idx >= n) break;
+        char c = firstAlpha(gameAt(curTab, idx));
+        if (c != c0) {
+            sel[curTab] = idx;
+            jumpChar = c;
+            jumpT = 45;
+            return;
+        }
+    }
+}
+
+static void optCycle(int row, int dir)
+{
+    if (row == 0) cfgTheme = (cfgTheme + dir + TH_N) % TH_N;
+    else if (row == 1) cfgClock12 = !cfgClock12;
+    else if (row == 2) cfg3D = !cfg3D;
+    else if (row == 3) {
+        int tot = bgmCount + 1;
+        cfgBgm = (cfgBgm + dir + tot) % tot;
+        bgmMarqueeT = 0;
+        bgmLoad();
+    }
+}
+
+static void drawMarquee(int x0, int x1, int y, const char *s, u16 color, int a, int tick)
+{
+    if (a <= 0) return;
+    int maxW = x1 - x0;
+    int tw = textWidth(0, s);
+    if (tw <= maxW) { drawText(0, x1, y, s, color, a, 2); return; }
+    int spanPx = tw - maxW;
+    int scrollF = spanPx * 2;
+    int period = 45 + scrollF + 45 + 20;
+    int t = tick % period;
+    int off = 0;
+    if (t < 45) off = 0;
+    else if (t < 45 + scrollF) off = (t - 45) / 2;
+    else if (t < 45 + scrollF + 45) off = spanPx;
+    else off = spanPx - (t - (45 + scrollF + 45)) * spanPx / 20;
+
+    const glImage *f = fontS;
+    const u8 *adv = font_s_adv;
+    int x = x0 - off;
+    glColor(color);
+    alpha(a);
+    const char *p = s;
+    while (*p) {
+        int g = glyphIndex(nextCodepoint(&p));
+        int gw = adv[g];
+        if (g != 0 && x >= x0 - 1 && x + gw <= x1 + 1) glSprite(x, y, GL_FLIP_NONE, &f[g]);
+        x += gw;
+    }
+    glColor(C_WHITE);
+}
+
+static void drawOptPanel(void)
+{
+    static float show = 0;
+    show += (optOpen - show) * 0.28f;
+    if (show < 0.03f) { show = 0; return; }
+    if (optOpen) bgmMarqueeT++;
+    int A = (int)(31 * show);
+    const ThemeDef *td = th();
+    u16 ac = thAccent();
+    int x0 = 18, x1 = 237, y0 = 28 + (int)((1 - show) * 12), y1 = y0 + 136;
+    box(0, 0, 255, 191, C_BLACK, A / 3);
+    roundBox(x0, y0, x1, y1, td->pillBg, A * 30 / 31);
+    drawText(0, 128, y0 + 6, "Opciones y Temas", td->text, A, 1);
+
+    const char *labels[4] = { "Tema", "Reloj", "Escenas 3D", "Música" };
+    char vals[3][28];
+    snprintf(vals[0], sizeof(vals[0]), "< %s >", THEMES[cfgTheme].name);
+    snprintf(vals[1], sizeof(vals[1]), "< %s >", cfgClock12 ? "12 horas" : "24 horas");
+    snprintf(vals[2], sizeof(vals[2]), "< %s >", cfg3D ? "Activadas" : "Desactivadas");
+
+    for (int i = 0; i < 4; i++) {
+        int ry = y0 + 28 + i * 23;
+        if (i == optRow) pill(x0 + 8, ry - 2, x1 - 8, ry + 16, td->light ? ac : mixI(ac, C_BLACK, 12), A);
+        u16 lc = (i == optRow) ? C_WHITE : td->text;
+        u16 vc = (i == optRow) ? C_WHITE : ac;
+        drawText(0, x0 + 14, ry, labels[i], lc, A, 0);
+        if (i < 3) {
+            drawText(0, x1 - 14, ry, vals[i], vc, A, 2);
+        } else {
+            const char *mn = (cfgBgm > 0 && cfgBgm <= bgmCount) ? bgmNames[cfgBgm - 1]
+                             : (bgmCount == 0 ? "Sin archivos" : "Desactivada");
+            drawText(0, x0 + 78, ry, "<", vc, A, 0);
+            drawMarquee(x0 + 88, x1 - 24, ry, mn, vc, A, bgmMarqueeT);
+            drawText(0, x1 - 14, ry, ">", vc, A, 2);
+        }
+    }
+    drawText(0, 128, y1 - 16, "B / X: guardar y cerrar", td->muted, A, 1);
+}
 
 // ================================================================== ana menu
 static void menu(void)
 {
     float pos = sel[curTab];
-    int intro = 0, bump = 0;
+    int intro = 0, bump = 0, holdLR = 0;
     int dragging = 0, tx0 = 0, moved = 0, segDrag = 0;
     float pos0 = 0;
     int lastSel = -2, lastTab = -1;
@@ -4433,6 +4846,28 @@ static void menu(void)
         int n = carN[curTab];
         if (intro > 20) {
             if (held & KEY_TOUCH) touchRead(&tp);
+            if (optOpen) {
+                if (down & (KEY_X | KEY_B)) { optOpen = 0; cfgSave(); lastSel = -2; drawStatusTop(); composite(0, 20); }
+                else {
+                    if (rep & KEY_UP) optRow = (optRow + 3) % 4;
+                    if (rep & KEY_DOWN) optRow = (optRow + 1) % 4;
+                    if (rep & KEY_RIGHT || down & KEY_A) { optCycle(optRow, 1); lastSel = -2; drawStatusTop(); composite(0, 20); }
+                    if (rep & KEY_LEFT) { optCycle(optRow, -1); lastSel = -2; drawStatusTop(); composite(0, 20); }
+                    if (down & KEY_TOUCH) {
+                        if (tp.px < 24 || tp.px > 231 || tp.py < 28 || tp.py > 164) {
+                            optOpen = 0; cfgSave(); lastSel = -2; drawStatusTop(); composite(0, 20);
+                        } else if (tp.py >= 54 && tp.py < 146) {
+                            int r = (tp.py - 54) / 23;
+                            if (r >= 0 && r < 4) {
+                                optRow = r;
+                                optCycle(r, tp.px < 150 ? -1 : 1);
+                                lastSel = -2; drawStatusTop(); composite(0, 20);
+                            }
+                        }
+                    }
+                }
+                down = held = up = rep = 0;
+            }
 #ifdef TWILIGHT
             (void)up; (void)segDrag;
 #else
@@ -4451,22 +4886,48 @@ static void menu(void)
                 down = held = up = rep = 0;
             }
 #endif
+            if (held & (KEY_LEFT | KEY_RIGHT)) holdLR++; else holdLR = 0;
             if (n) {
-                if (rep & (KEY_RIGHT | KEY_DOWN)) {
-                    if (sel[curTab] < n - 1) { sel[curTab]++; bump = 12; } else if (down) flowVel += 0.07f;   // sonda yaylan
+                int step = holdLR > 85 ? 4 : (holdLR > 40 ? 2 : 1);
+                if (held & KEY_B) {
+                    if (rep & KEY_RIGHT) { jumpLetter(1); bump = 12; }
+                    if (rep & KEY_LEFT)  { jumpLetter(-1); bump = 12; }
+                } else {
+                    if (rep & KEY_RIGHT) {
+                        if (sel[curTab] < n - 1) { sel[curTab] = sel[curTab] + step < n ? sel[curTab] + step : n - 1; bump = 12; }
+                        else if (down) flowVel += 0.07f;
+                    }
+                    if (rep & KEY_LEFT) {
+                        if (sel[curTab] > 0) { sel[curTab] = sel[curTab] - step >= 0 ? sel[curTab] - step : 0; bump = 12; }
+                        else if (down) flowVel -= 0.07f;
+                    }
                 }
-                if (rep & (KEY_LEFT | KEY_UP)) {
-                    if (sel[curTab] > 0) { sel[curTab]--; bump = 12; } else if (down) flowVel -= 0.07f;
+                if (rep & KEY_DOWN) {
+                    if (sel[curTab] < n - 1) { sel[curTab] = sel[curTab] + 10 < n ? sel[curTab] + 10 : n - 1; bump = 12; }
+                }
+                if (rep & KEY_UP) {
+                    if (sel[curTab] > 0) { sel[curTab] = sel[curTab] - 10 >= 0 ? sel[curTab] - 10 : 0; bump = 12; }
                 }
             }
-            if (down & KEY_R) curTab = (curTab + 1) % TAB_N;
-            if (down & KEY_L) curTab = (curTab + TAB_N - 1) % TAB_N;
+            if (down & KEY_X) { optOpen = 1; bgmMarqueeT = 0; dragging = 0; }
+            if ((down & KEY_Y) && curGame()) {
+                Game *cg = curGame();
+                cg->fav = !cg->fav;
+                rebuildFavs();
+                favSave();
+                setToast(cg->fav ? "Añadido a favoritos" : "Quitado de favoritos", 100);
+                if (curTab == TAB_FAV && carN[TAB_FAV] == 0) curTab = nextTab(TAB_FAV, 1);
+                lastSel = -2;
+            }
+            if (down & KEY_R) curTab = nextTab(curTab, 1);
+            if (down & KEY_L) curTab = nextTab(curTab, -1);
             if (down & KEY_TOUCH) {
-                if (tp.py < 24) {                          // bolum dugmeleri
-                    for (int k = 0; k < TAB_N; k++) {
+                if (tp.py < 24) {                          // bolum dugmeleri (yalniz dolu olanlar)
+                    int vt[TAB_N], vn = visTabs(vt);
+                    for (int i = 0; i < vn; i++) {
                         int x0, x1;
-                        tabRect(k, &x0, &x1);
-                        if (tp.px >= x0 && tp.px <= x1) curTab = k;
+                        tabRectVis(i, vn, &x0, &x1);
+                        if (tp.px >= x0 && tp.px <= x1) curTab = vt[i];
                     }
                 } else if (n) { dragging = 1; tx0 = tp.px; pos0 = pos; moved = 0; }
             }
@@ -4532,6 +4993,9 @@ static void menu(void)
         if (intro < 90) intro++;
         if (g) floorSy += (floorFor(g) - floorSy) * 0.15f;
 
+        if (curTab != lastTab || sel[curTab] != lastSel) {
+            if (g && !g->probed) probeGame(g);
+        }
         if (curTab != lastTab) topSelect(g, lastTab < 0 ? 1 : introDir, 0);
         else if (sel[curTab] != lastSel) topSelect(g, sel[curTab] > lastSel ? 1 : -1, dragging ? 6 : 3);
         lastSel = sel[curTab];
@@ -4540,9 +5004,22 @@ static void menu(void)
         // karede sure kaldiysa karttan bir parca oku (secili oyunun zemini beklenmez: hazir olunca erir)
         int topBusy = topStep();
         topWork = top.state != TOP_IDLE || bgStep < BG_STEPS || bgHalf;
-        if (!dragging && intro > 40 && elapsed() < (bossK > 0 ? (topBusy ? 0 : 35) : topBusy ? 80 : 110)) { int k_ = 0; while (elapsed() < 75 && sceneStep()) k_ = 1; if (!k_) assetStep(curTab, orderOf, sel); }      // sahne once: karede sure oldukca okur
+        if (!dragging && intro > 15 && elapsed() < (bossK > 0 ? (topBusy ? 0 : 35) : topBusy ? 80 : 110)) {
+            int k_ = 0;
+            while (elapsed() < 75 && sceneStep()) k_ = 1;
+            if (!k_ && !assetStep(curTab, orderOf, sel) && bossK <= 0 && fabsf(flowVel) < 0.01f && intro >= 60 && (frame & 3) == 0 && elapsed() < 45) {
+                // bos vakitte (3B karakter yokken) yakindaki henuz taranmamis 1 oyunu tara
+                Game *bestP = NULL; int bestD = 1 << 20;
+                for (int i = 0; i < gameCount; i++) {
+                    if (games[i].sep || games[i].probed) continue;
+                    int d = assetDist(&games[i], curTab, orderOf[i], sel);
+                    if (d < bestD) { bestD = d; bestP = &games[i]; }
+                }
+                if (bestP) probeGame(bestP);
+            }
+        }
 
-        bossStep(g && !dragging && intro > 50 && fabsf(sel[curTab] - pos) < 0.02f ? g->boss : 0);
+        bossStep(cfg3D && !optOpen && g && !dragging && intro > 50 && fabsf(sel[curTab] - pos) < 0.02f ? g->boss : 0);
         Pose cp = slotPose(0);
         cp.x -= BOSS_SHIFT * bossE;
         float gx, gy;
@@ -4560,6 +5037,7 @@ static void menu(void)
         beginFront();
         bossFront();
         bottomOverlay(uiShow);
+        drawOptPanel();
         drawToast();
 #ifndef TWILIGHT
         brightPanel();
@@ -4575,7 +5053,8 @@ static bool fatOk = false;
 static void bootPreload(void) { assetStep(curTab, orderOf, sel); }
 static void bootWork(void)
 {
-    static int step = 0, pi = 0;
+    static int step = 0, pi = 0, tick = 0;
+    tick++;
     switch (step) {
     case 0:
         fatOk = fatInitDefault();               // menu karta hicbir dosya olusturmaz/silmez
@@ -4584,22 +5063,34 @@ static void bootWork(void)
         if (isDSiMode() && access("sd:" TWL_DIR, F_OK) == 0) dev = "sd:";   // DSi: kendi SD yuvasi
 #endif
         scanGames();                            // yalniz dosya adlari (hizli)
-        step = 1;
-        break;
-    case 1:                                     // karede 2 oyun: kayit / baslik / simge
-        for (int k = 0; k < 2 && pi < gameCount; k++) probeGame(&games[pi++]);
-        if (pi >= gameCount) step = 2;
-        break;
-    case 2:                                     // karede 2 etiket
-        if (loadLabels(2)) step = 3;
-        break;
-    case 3: {
-        makeNdsLabels();
-        initSlots();                            // kalan VRAM: net kartus yuzleri
+        cfgLoad();
+        initSlots();                            // ONCE 3 adet HD kartus yuvasi (her zaman garanti VRAM)
         buildLists();
+        favLoad();
         bootSettings();
         if (!carN[curTab])
             for (int k = 0; k < TAB_N; k++) if (carN[k]) { curTab = k; break; }
+        step = 1;
+        break;
+    case 1: {                                   // yalniz baslangic cevresindeki 7 oyun (animasyon 60 FPS kalsin)
+        if (tick & 1) break;
+        int n = carN[curTab], s0 = sel[curTab];
+        static const int offs[7] = { 0, 1, -1, 2, -2, 3, -3 };
+        if (pi < 7) {
+            int idx = s0 + offs[pi++];
+            if (idx >= 0 && idx < n) probeGame(gameAt(curTab, idx));
+        } else {
+            step = 2;
+        }
+        break;
+    }
+    case 2:                                     // karede en fazla 1 etiket (VRAM'de kalan alan kadar)
+        if (tick & 1) break;
+        if (loadLabels(1)) step = 3;
+        break;
+    case 3: {
+        bgmScan();
+        bgmLoad();
         Game *g = curGame();
         if (g) { bootDoneTint = g->tint; floorSy = floorFor(g); }
         bootIdle = bootPreload;
@@ -4652,8 +5143,8 @@ int main(int argc, char **argv)
     bootAnimation();
     if (!fatOk) {
         ly = &lyA;
-        lyTextS(FL, 128, 76, "Kart okunamadı", C_TEXT, 1);
-        lyTextS(FS, 128, 102, "microSD kartı kontrol et", C_MUTED, 1);
+        lyTextS(FL, 128, 76, "Error al leer la SD", C_TEXT, 1);
+        lyTextS(FS, 128, 102, "Revisa la tarjeta SD", C_MUTED, 1);
         ctA = 32;
         composite(0, SH - 1);
         while (1) {

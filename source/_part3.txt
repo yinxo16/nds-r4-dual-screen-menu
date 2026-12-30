@@ -279,7 +279,9 @@ static void spr(const glImage *img, int cx, int cy, int sx, int sy, u16 color, i
 
 static void dust(int fade)              // yavasca yukselen, parildayan toz (fade 0..32)
 {
-    u16 col = mixI(C_WHITE, vivid(tintCur, 0.8f), 13);
+    const ThemeDef *td = th();
+    u16 ac = td->dyn ? vivid(tintCur, 0.85f) : td->accent;
+    u16 col = td->light ? mixI(ac, C_WHITE, 12) : mixI(C_WHITE, ac, 13);
     for (int i = 0; i < 12; i++) {
         u32 h = (u32)i * 2654435761u;
         int depth = 90 + (h >> 28) * 10;                             // 90..240 / 256
@@ -287,18 +289,19 @@ static void dust(int fade)              // yavasca yukselen, parildayan toz (fad
         int x = ((h >> 8) & 255) + ((sinLerp((s16)(frame * 58 + i * 5215)) * depth * 6) >> 20);
         int tw = ((5 * 256 + 6 * depth) * (154 + (sinLerp((s16)(frame * 227 + i * 8866)) * 102 >> 12)) >> 16) * fade >> 5;
         int s = 205 + (depth * 287 >> 8);
-        spr(dotImg, x, y, s, s, col, tw);
+        spr(dotImg, x, y, s, s, col, td->light ? (tw >> 1) : tw);
     }
 }
 
 // fade: ortam isiginin gucu (0 = bos uzay), glow: kartusun arkasindaki isik
 static void backdrop(float fade, float glow, float gx, float gy)
 {
-    u16 t = vivid(tintCur, 0.80f);
-    u16 top = mixColor(C_BG0, t, 0.08f * fade);
-    u16 hor = mixColor(RGB15(1, 1, 4), t, 0.28f * fade);
-    reflBg = mixI(hor, C_BG1, 11);
-    u16 bot = mixColor(C_BG1, t, 0.05f * fade);
+    const ThemeDef *td = th();
+    u16 t = td->dyn ? vivid(tintCur, 0.85f) : (cfgTheme == TH_DARK ? vivid(tintCur, 0.80f) : td->accent);
+    u16 top = mixColor(td->bg0, t, (td->light ? 0.05f : 0.08f) * fade);
+    u16 hor = mixColor(td->hor, t, (td->light ? 0.10f : 0.28f) * fade);
+    reflBg = mixI(hor, td->bg1, 11);
+    u16 bot = mixColor(td->bg1, t, (td->light ? 0.04f : 0.05f) * fade);
     int fl = FLOOR_SY;
     alpha(31);
     glBoxFilledGradient(0, 0, 255, fl, top, hor, hor, top);

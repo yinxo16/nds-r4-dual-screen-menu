@@ -228,7 +228,8 @@ static void scanDir(int di)
 // tek oyunun dosya okumalari (kayit var mi, NDS basligi/simgesi, GB renk bayragi); acilista karede bir
 static void probeGame(Game *g)
 {
-    if (g->sep) return;
+    if (g->sep || g->probed) return;
+    g->probed = 1;
     char path[256], sav[256];
     gamePath(g, path, sizeof(path));
     strcpy(sav, path);

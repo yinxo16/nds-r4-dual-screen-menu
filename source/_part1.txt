@@ -41,8 +41,8 @@
 #define YSMENU_INI      "fat:/TTMenu/YSMenu.ini"
 #define GBAR2_A7        "fat:/_nds/GBARunner2_arm7dldi_ds.nds"
 #define GAMEYOB         "fat:/_nds/TWiLightMenu/emulators/gameyob.nds"
-#define MAX_GAMES       96
-#define MAX_LABELS      48
+#define MAX_GAMES       400
+#define MAX_LABELS      32
 
 #define FX(f) ((s32)((f) * 4096))
 
@@ -69,7 +69,31 @@
 #define P_LINE      RGB15(26, 26, 28)
 
 enum { T_GBA, T_GB, T_GBC, T_NDS };
-enum { TAB_NDS, TAB_GBA, TAB_GB, TAB_N };
+enum { TAB_NDS, TAB_GBA, TAB_GB, TAB_FAV, TAB_N };
+
+// ------------------------------------------------------------------ temas y opciones
+enum { TH_DARK, TH_POLAR, TH_RED, TH_PURPLE, TH_EMERALD, TH_CYBER, TH_DYNAMIC, TH_N };
+typedef struct {
+    const char *name;
+    u16 bg0, bg1, hor, accent, pillBg, text, muted;
+    u8 light, dyn;
+} ThemeDef;
+
+static const ThemeDef THEMES[TH_N] = {
+    { "Oscuro",    RGB15(1, 1, 3),    RGB15(0, 0, 1),    RGB15(1, 1, 4),    RGB15(11, 19, 31), RGB15(4, 5, 8),    RGB15(31, 31, 31), RGB15(17, 19, 23), 0, 0 },
+    { "Polar",     RGB15(27, 28, 30), RGB15(22, 23, 26), RGB15(29, 30, 31), RGB15(6, 15, 29),  RGB15(24, 25, 28), RGB15(3, 4, 6),    RGB15(11, 12, 15), 1, 0 },
+    { "Rojo",      RGB15(4, 0, 1),    RGB15(2, 0, 0),    RGB15(7, 1, 2),    RGB15(30, 6, 7),   RGB15(7, 2, 3),    RGB15(31, 31, 31), RGB15(23, 17, 18), 0, 0 },
+    { "Morado",    RGB15(3, 1, 6),    RGB15(1, 0, 3),    RGB15(6, 2, 11),   RGB15(21, 10, 31), RGB15(6, 3, 10),   RGB15(31, 31, 31), RGB15(20, 17, 24), 0, 0 },
+    { "Esmeralda", RGB15(0, 3, 2),    RGB15(0, 1, 1),    RGB15(1, 6, 4),    RGB15(6, 27, 16),  RGB15(2, 6, 5),    RGB15(31, 31, 31), RGB15(16, 23, 19), 0, 0 },
+    { "Cyber",     RGB15(0, 1, 3),    RGB15(1, 0, 2),    RGB15(1, 5, 8),    RGB15(4, 29, 31),  RGB15(3, 6, 10),   RGB15(31, 31, 31), RGB15(15, 24, 26), 0, 0 },
+    { "Dinámico",  RGB15(1, 1, 3),    RGB15(0, 0, 1),    RGB15(2, 2, 5),    RGB15(11, 19, 31), RGB15(4, 5, 8),    RGB15(31, 31, 31), RGB15(17, 19, 23), 0, 1 },
+};
+
+static int cfgTheme = TH_DARK;
+static int cfgClock12 = 0;
+static int cfg3D = 1;
+static int cfgBgm = 1;
+static inline const ThemeDef *th(void) { return &THEMES[cfgTheme < 0 || cfgTheme >= TH_N ? 0 : cfgTheme]; }
 
 typedef struct {
     char file[128];     // dosya adi
@@ -84,6 +108,8 @@ typedef struct {
     u16 tint;           // oyunun baskin rengi
     u8 cgb;             // GB/GBC rom basligi 0x143
     u8 hasSave;
+    u8 probed;          // 1 = probeGame() tamamlandi (baslik/simge/kayit okundu)
+    u8 fav;             // 1 = favori oyun
     u8 hb;              // homebrew (.nds ama ticari oyun degil): dogrudan baslatilir
     u8 boss;            // ozel 3B sahnesi olan oyun (1: Pokemon Platinum, 2: HeartGold, 3: Black, 4: Mystery Dungeon, 5: Phantom Hourglass, 6: Spirit Tracks, 7..22: _ch.txt karakterleri)
     u8 bgSt, faceSt;    // ASSET_*: arka plan ve net kartus yuzu (menu acikken parca parca okunur)

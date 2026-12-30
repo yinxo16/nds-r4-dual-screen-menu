@@ -67,7 +67,11 @@ int main(int argc, char *argv[])
     fifoSetValue32Handler(FIFO_USER_08, launch_handler, NULL);
 
     setPowerButtonCB(power_button_callback);
+#ifdef LIBNDS_DEFAULT_TIMER_RTC
     initClockIRQTimer(LIBNDS_DEFAULT_TIMER_RTC);
+#else
+    initClockIRQTimer(3);
+#endif
 
     irqSet(IRQ_VBLANK, vblank_handler);
     irqEnable(IRQ_VBLANK);
