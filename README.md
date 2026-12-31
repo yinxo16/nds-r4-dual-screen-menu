@@ -16,7 +16,7 @@ TWiLight Menu++ sigue instalado y se encarga de lanzar tus juegos (NDS vía `nds
 
 - **Interfaz 100% en español:** todos los textos, fechas (`Dom–Sáb`, `Ene–Dic`), avisos y controles traducidos y medidos para la pantalla de 256 px, con soporte completo de caracteres españoles (`ÁÉÍÓÚÑ¿¡`).
 - **7 temas en vivo (botón `X`):** `Oscuro`, `Polar` (claro estilo DSi), `Rojo`, `Morado`, `Esmeralda`, `Cyber` y `Dinámico` (adapta el color de acento a la portada de cada juego).
-- **Música de fondo en loop por hardware (0% CPU):** escanea automáticamente todos los archivos `.wav` en `SD:/_macro/bgm/` (hasta 32 canciones), muestra el nombre real del archivo y desplaza los títulos largos con efecto **marquee**.
+- **Música de fondo en loop por hardware:** escanea automáticamente todos los archivos `.wav` e `.ima` en `SD:/_macro/bgm/` (hasta 32 canciones), muestra el nombre real del archivo y desplaza los títulos largos con efecto **marquee**. Los `.wav` largos se reproducen mediante **streaming desde la SD con doble búfer de 64 KB** sincronizado por hardware (`TIMER0+TIMER1`), sin límite de duración ni de tamaño.
 - **Favoritos (botón `Y`):** marca o desmarca cualquier juego con distintivo dorado y acceso rápido desde la pestaña **`FAV`**.
 - **Navegación rápida para colecciones grandes (hasta 400 juegos):**
   - `▲ / ▼` salta de **10 en 10** juegos.
@@ -57,21 +57,22 @@ TWiLight Menu++ sigue instalado y se encarga de lanzar tus juegos (NDS vía `nds
 
 > Este repositorio **no incluye canciones**. Puedes añadir las tuyas siguiendo estas indicaciones.
 
-El menú reproduce música en bucle infinito directamente por el **hardware de sonido de la DSi (DMA)**, con **0% de impacto en los FPS**.
+El menú reproduce música en bucle infinito directamente por el **hardware de sonido de la DSi (DMA)**, manteniendo los 60 FPS:
+- **`.wav` largos (>128 KB):** se reproducen por **streaming desde la SD con doble búfer de 64 KB** sincronizado por hardware (`TIMER0+TIMER1`), **sin límite de duración ni de tamaño** y en calidad **16-bit** real.
+- **`.wav` cortos e `.ima` (IMA-ADPCM por hardware):** se cargan completos en RAM con **0% de uso de SD**.
 
-1. Copia tus archivos `.wav` en la carpeta **`SD:/_macro/bgm/`** (hasta 32 canciones; el nombre del archivo será el nombre que aparezca en el menú).
-2. Formato requerido para cada `.wav`:
-   - **WAV PCM sin compresión** (`8-bit` o `16-bit`)
+1. Copia tus archivos `.wav` (o `.ima`) en la carpeta **`SD:/_macro/bgm/`** (hasta 32 canciones; el nombre del archivo será el nombre que aparezca en el menú).
+2. Formato recomendado para cada `.wav`:
+   - **WAV PCM sin compresión (`16-bit` o `8-bit`)**
    - **Mono (1 canal)**
-   - **Frecuencia:** entre `4000 Hz` y `44100 Hz` (recomendado `11025 Hz` o `16000 Hz`)
-   - **Tamaño máximo en DSi:** `2 MB` por archivo (archivos mayores se reproducen hasta los primeros 2 MB)
-3. Ejemplo para convertir cualquier `.mp3` o `.flac` con `ffmpeg`:
+   - **Frecuencia:** `22050 Hz` (recomendado, calidad óptima en DSi; soporta de `4000 Hz` a `44100 Hz`)
+3. Ejemplos para convertir cualquier `.mp3` o `.flac`:
    ```bash
-   # Buena calidad (hasta ~90 segundos en 2 MB):
-   ffmpeg -i "cancion.mp3" -ac 1 -ar 11025 -sample_fmt s16 "Mi Cancion.wav"
+   # Con ffmpeg (recomendado: 16-bit mono a 22050 Hz, sin límite de duración):
+   ffmpeg -i "cancion.flac" -ac 1 -ar 22050 -sample_fmt s16 "Mi Cancion.wav"
 
-   # Canciones más largas (hasta ~3 minutos en 2 MB):
-   ffmpeg -i "cancion.flac" -ac 1 -ar 11025 -c:a pcm_u8 "Mi Cancion.wav"
+   # Con SoX (remuestreo Sinc de muy alta calidad):
+   sox "cancion.flac" -b 16 -c 1 -e signed-integer "Mi Cancion.wav" gain -n -1 rate -v 22050
    ```
 4. En el menú, presiona **`X` → Música** para cambiar de canción en vivo o desactivarla. Tu elección se guarda en `SD:/_macro/config.txt`.
 
@@ -103,7 +104,7 @@ SD:/
 │   ├── GBA/                       # Juegos GBA
 │   ├── GB/  GBC/                  # Juegos GB / GBC
 ├── _macro/
-│   ├── bgm/                       # Tus canciones .wav (PCM mono, máx. 2 MB)
+│   ├── bgm/                       # Tus canciones .wav (PCM mono 16-bit 22050 Hz) o .ima
 │   ├── scenes/                    # Personajes 3D animados (.scn)
 │   ├── labels/                    # (Opcional) Etiquetas de cartucho (.lbl)
 │   ├── cards/                     # (Opcional) Caras HD de cartucho (.crd)

@@ -255,8 +255,13 @@ static void rebuildFavs(void)
 }
 
 // ================================================================== musica de fondo (hardware DMA, 0% CPU)
-// Escanea /_macro/bgm/*.wav (o /_macro/bgm.wav), reproduce en loop por hardware hasta 2 MB en DSi
+// Escanea /_macro/bgm/*.wav y *.ima:
+//   - .ima y .wav cortos: en RAM (loop por hardware)
+//   - .wav largos (>128 KB): streaming desde SD con doble bufer de 64 KB sincronizado con TIMER0+TIMER1
 #define MAX_BGM 32
+#define BGM_RING 65536
+#define BGM_HALF 32768
+#define BGM_CHUNK 8192
 static char bgmFiles[MAX_BGM][128];
 static char bgmNames[MAX_BGM][96];
 static int bgmCount = 0;
@@ -269,6 +274,12 @@ static SoundFormat bgmFmt = SoundFormat_16Bit;
 static int bgmCh = -1;
 static int bgmEnabled = 0;
 static int bgmMarqueeT = 0;
+// estado de streaming (doble bufer)
+static int bgmStream = 0;
+static int bgmFd = -1;
+static u32 bgmDataOff = 0, bgmDataLen = 0, bgmReadPos = 0;
+static int bgmLastHalf = 0, bgmFillHalf = -1, bgmFillOff = 0;
+static int bgmBits = 16;
 
 static void cfgLoad(void)
 {
@@ -358,12 +369,33 @@ static void bgmScan(void)
 static void bgmStop(void)
 {
     if (bgmCh >= 0) { soundKill(bgmCh); bgmCh = -1; }
+    TIMER0_CR = 0;
+    TIMER1_CR = 0;
 }
 
 static void bgmFree(void)
 {
     bgmStop();
+    if (bgmFd >= 0) { close(bgmFd); bgmFd = -1; }
+    bgmStream = 0;
+    bgmFillHalf = -1;
     if (bgmBuf) { free(bgmBuf); bgmBuf = NULL; bgmSize = 0; }
+}
+
+static void bgmReadWrap(u8 *dst, u32 len)
+{
+    u32 got = 0;
+    while (got < len) {
+        u32 rem = bgmDataLen - bgmReadPos;
+        if (rem == 0) { lseek(bgmFd, bgmDataOff, SEEK_SET); bgmReadPos = 0; rem = bgmDataLen; }
+        u32 take = len - got;
+        if (take > rem) take = rem;
+        int n = read(bgmFd, dst + got, take);
+        if (n <= 0) { memset(dst + got, bgmBits == 8 ? 0 : 0, len - got); break; }
+        if (bgmBits == 8) { for (int i = 0; i < n; i++) dst[got + i] ^= 0x80; }
+        bgmReadPos += (u32)n;
+        got += (u32)n;
+    }
 }
 
 static void bgmStart(void)
@@ -371,7 +403,40 @@ static void bgmStart(void)
     if (!bgmBuf || !bgmSize || cfgBgm <= 0) return;
     if (!bgmEnabled) { soundEnable(); bgmEnabled = 1; }
     bgmStop();
-    bgmCh = soundPlaySample(bgmBuf, bgmFmt, bgmSize, bgmFreq, 96, 64, true, 0);
+    if (bgmStream) {
+        // Sincronizar TIMER0+TIMER1 exactamente a la frecuencia de muestreo del canal de sonido
+        u16 reload = (u16)(-(33513982 / (int)bgmFreq));
+        TIMER0_DATA = reload;
+        TIMER1_DATA = 0;
+        bgmLastHalf = 0;
+        bgmFillHalf = -1;
+        bgmFillOff = 0;
+        bgmCh = soundPlaySample(bgmBuf, bgmFmt, BGM_RING, bgmFreq, 108, 64, true, 0);
+        TIMER1_CR = TIMER_ENABLE | TIMER_CASCADE;
+        TIMER0_CR = TIMER_ENABLE | TIMER_DIV_1;
+    } else {
+        bgmCh = soundPlaySample(bgmBuf, bgmFmt, bgmSize, bgmFreq, 108, 64, true, 0);
+    }
+}
+
+static int bgmStep(void)
+{
+    if (!bgmStream || bgmCh < 0 || bgmFd < 0 || !bgmBuf) return 0;
+    int curHalf = (bgmBits == 16) ? ((TIMER1_DATA >> 14) & 1) : ((TIMER1_DATA >> 15) & 1);
+    if (curHalf != bgmLastHalf) {
+        bgmLastHalf = curHalf;
+        bgmFillHalf = 1 - curHalf;                          // la otra mitad ya termino de sonar: rellenarla
+        bgmFillOff = 0;
+    }
+    if (bgmFillHalf < 0) return 0;
+    u32 want = BGM_HALF - bgmFillOff;
+    if (want > BGM_CHUNK) want = BGM_CHUNK;
+    u8 *dst = bgmBuf + bgmFillHalf * BGM_HALF + bgmFillOff;
+    bgmReadWrap(dst, want);
+    DC_FlushRange(dst, want);
+    bgmFillOff += want;
+    if (bgmFillOff >= BGM_HALF) bgmFillHalf = -1;
+    return 1;
 }
 
 static void bgmLoad(void)
@@ -438,6 +503,31 @@ static void bgmLoad(void)
         fseek(f, pos + clen + (clen & 1), SEEK_SET);
     }
     if (fmt != 1 || ch != 1 || (bits != 8 && bits != 16) || rate < 4000 || rate > 44100 || !dataLen) { fclose(f); return; }
+    dataLen &= ~3u;
+    bgmBits = bits;
+    bgmFmt = (bits == 8) ? SoundFormat_8Bit : SoundFormat_16Bit;
+    bgmFreq = (u16)rate;
+
+    if (dataLen > BGM_RING * 2) {                           // WAV largo: streaming desde SD con doble bufer de 64 KB
+        fclose(f);
+        u8 *buf = memalign(32, BGM_RING);
+        if (!buf) return;
+        int fd = open(path, O_RDONLY);
+        if (fd < 0) { free(buf); return; }
+        bgmFd = fd;
+        bgmDataOff = dataOff;
+        bgmDataLen = dataLen;
+        bgmReadPos = 0;
+        lseek(bgmFd, bgmDataOff, SEEK_SET);
+        bgmReadWrap(buf, BGM_RING);
+        DC_FlushRange(buf, BGM_RING);
+        bgmBuf = buf;
+        bgmSize = BGM_RING;
+        bgmStream = 1;
+        if (cfgBgm > 0) bgmStart();
+        return;
+    }
+
     if (dataLen > maxBytes) dataLen = maxBytes;
     dataLen &= ~3u;
     u8 *buf = memalign(32, dataLen);
@@ -449,14 +539,11 @@ static void bgmLoad(void)
     got &= ~3u;
     if (bits == 8) {
         for (size_t i = 0; i < got; i++) buf[i] ^= 0x80;    // WAV 8-bit unsigned -> DS signed
-        bgmFmt = SoundFormat_8Bit;
-    } else {
-        bgmFmt = SoundFormat_16Bit;
     }
     DC_FlushRange(buf, got);
     bgmBuf = buf;
     bgmSize = (u32)got;
-    bgmFreq = (u16)rate;
+    bgmStream = 0;
     if (cfgBgm > 0) bgmStart();
 }
 
@@ -1726,6 +1813,8 @@ static void menu(void)
         else if (sel[curTab] != lastSel) topSelect(g, sel[curTab] > lastSel ? 1 : -1, dragging ? 6 : 3);
         lastSel = sel[curTab];
         lastTab = curTab;
+        // prioridad 1: mantener lleno el doble bufer de audio (0 cortes)
+        bgmStep();
         // ozel sahne agirdir: o sirada arka plan islerine daha az sure kalir
         // karede sure kaldiysa karttan bir parca oku (secili oyunun zemini beklenmez: hazir olunca erir)
         int topBusy = topStep();
@@ -1776,7 +1865,7 @@ static void menu(void)
 // ================================================================== giris
 // acilis yukleme adimlari: her cagri bir kucuk is (animasyon karesi basina)
 static bool fatOk = false;
-static void bootPreload(void) { assetStep(curTab, orderOf, sel); }
+static void bootPreload(void) { bgmStep(); assetStep(curTab, orderOf, sel); }
 static void bootWork(void)
 {
     static int step = 0, pi = 0, tick = 0;
