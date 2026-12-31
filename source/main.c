@@ -3635,7 +3635,7 @@ static void bgmScan(void)
         while ((e = readdir(d)) && bgmCount < MAX_BGM) {
             if (e->d_name[0] == '.') continue;
             const char *x = ext(e->d_name);
-            if (strcasecmp(x, ".wav") != 0) continue;
+            if (strcasecmp(x, ".wav") != 0 && strcasecmp(x, ".ima") != 0) continue;
             snprintf(bgmFiles[bgmCount], sizeof(bgmFiles[0]), "%s", e->d_name);
             bgmCount++;
         }
@@ -3697,7 +3697,35 @@ static void bgmLoad(void)
     FILE *f = fopen(path, "rb");
     if (!f) return;
     u8 hdr[12];
-    if (fread(hdr, 1, 12, f) != 12 || memcmp(hdr, "RIFF", 4) || memcmp(hdr + 8, "WAVE", 4)) { fclose(f); return; }
+    if (fread(hdr, 1, 12, f) != 12) { fclose(f); return; }
+    // Dinamik bellek siniri: sahne ve kapaklar icin en az 768 KB birak
+    int freeHeap = (int)(getHeapLimit() - getHeapEnd()) + (int)mallinfo().fordblks - 768 * 1024;
+    if (freeHeap < 256 * 1024) freeHeap = 256 * 1024;
+    u32 maxBytes = isDSiMode() ? (3800 * 1024) : (384 * 1024);
+    if ((u32)freeHeap < maxBytes) maxBytes = (u32)freeHeap;
+
+    if (!memcmp(hdr, "ADPC", 4)) {                          // NDS donanim IMA-ADPCM (.ima): 4-bit -> 16-bit, 0% CPU
+        u32 rate = hdr[4] | ((u32)hdr[5] << 8) | ((u32)hdr[6] << 16) | ((u32)hdr[7] << 24);
+        u32 dataLen = hdr[8] | ((u32)hdr[9] << 8) | ((u32)hdr[10] << 16) | ((u32)hdr[11] << 24);
+        if (rate < 4000 || rate > 44100 || dataLen < 64) { fclose(f); return; }
+        if (dataLen > maxBytes) dataLen = maxBytes;
+        dataLen &= ~3u;
+        u8 *buf = memalign(32, dataLen);
+        if (!buf) { fclose(f); return; }
+        size_t got = fread(buf, 1, dataLen, f);
+        fclose(f);
+        if (got < 64) { free(buf); return; }
+        got &= ~3u;
+        DC_FlushRange(buf, got);
+        bgmBuf = buf;
+        bgmSize = (u32)got;
+        bgmFreq = (u16)rate;
+        bgmFmt = SoundFormat_ADPCM;
+        if (cfgBgm > 0) bgmStart();
+        return;
+    }
+
+    if (memcmp(hdr, "RIFF", 4) || memcmp(hdr + 8, "WAVE", 4)) { fclose(f); return; }
     u16 fmt = 0, ch = 0, bits = 0;
     u32 rate = 0, dataOff = 0, dataLen = 0;
     while (1) {
@@ -3720,9 +3748,8 @@ static void bgmLoad(void)
         }
         fseek(f, pos + clen + (clen & 1), SEEK_SET);
     }
-    u32 maxBytes = isDSiMode() ? (2048 * 1024) : (384 * 1024);
     if (fmt != 1 || ch != 1 || (bits != 8 && bits != 16) || rate < 4000 || rate > 44100 || !dataLen) { fclose(f); return; }
-    if (dataLen > maxBytes) dataLen = maxBytes & ~3u;
+    if (dataLen > maxBytes) dataLen = maxBytes;
     dataLen &= ~3u;
     u8 *buf = memalign(32, dataLen);
     if (!buf) { fclose(f); return; }
