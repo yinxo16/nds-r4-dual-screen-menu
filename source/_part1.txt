@@ -123,6 +123,7 @@ typedef struct {
 
 static const char *dev = "fat:";     // oyunlarin oldugu kart (bootWork belirler)
 static Game games[MAX_GAMES];
+static int favOrder[MAX_GAMES];
 static int gameCount = 0;
 
 static glImage fontS[FONT_S_N];                   // buyuk yazilar yalniz ust ekranda (dokuya gerek yok)

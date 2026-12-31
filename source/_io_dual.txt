@@ -468,6 +468,11 @@ static void assetAbort(void)
 // uzaklik: ayni bolumde sira farki, diger bolumler daha uzak
 static int assetDist(const Game *g, int tab, int order, const int *selOf)
 {
+    if (tab == TAB_FAV) {
+        int fi = favOrder[g - games];
+        if (fi >= 0) return abs(fi - selOf[TAB_FAV]);
+        return 200 + abs(order - selOf[g->tab]);
+    }
     int d = abs(order - selOf[g->tab]);
     return g->tab == tab ? d : 100 + d;
 }

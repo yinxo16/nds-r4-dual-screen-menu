@@ -123,6 +123,7 @@ typedef struct {
 
 static const char *dev = "fat:";     // oyunlarin oldugu kart (bootWork belirler)
 static Game games[MAX_GAMES];
+static int favOrder[MAX_GAMES];
 static int gameCount = 0;
 
 static glImage fontS[FONT_S_N];                   // buyuk yazilar yalniz ust ekranda (dokuya gerek yok)
@@ -858,6 +859,11 @@ static void assetAbort(void)
 // uzaklik: ayni bolumde sira farki, diger bolumler daha uzak
 static int assetDist(const Game *g, int tab, int order, const int *selOf)
 {
+    if (tab == TAB_FAV) {
+        int fi = favOrder[g - games];
+        if (fi >= 0) return abs(fi - selOf[TAB_FAV]);
+        return 200 + abs(order - selOf[g->tab]);
+    }
     int d = abs(order - selOf[g->tab]);
     return g->tab == tab ? d : 100 + d;
 }
@@ -3549,8 +3555,12 @@ static inline u16 thAccent(void) { return th()->dyn ? vivid(tintCur, 0.90f) : th
 static void rebuildFavs(void)
 {
     carN[TAB_FAV] = 0;
+    for (int i = 0; i < MAX_GAMES; i++) favOrder[i] = -1;
     for (int i = 0; i < gameCount; i++)
-        if (!games[i].sep && games[i].fav) car[TAB_FAV][carN[TAB_FAV]++] = i;
+        if (!games[i].sep && games[i].fav) {
+            favOrder[i] = carN[TAB_FAV];
+            car[TAB_FAV][carN[TAB_FAV]++] = i;
+        }
     tabCount[TAB_FAV] = carN[TAB_FAV];
     if (sel[TAB_FAV] >= carN[TAB_FAV]) sel[TAB_FAV] = carN[TAB_FAV] > 0 ? carN[TAB_FAV] - 1 : 0;
 }

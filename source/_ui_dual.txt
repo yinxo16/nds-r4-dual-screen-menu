@@ -244,8 +244,12 @@ static inline u16 thAccent(void) { return th()->dyn ? vivid(tintCur, 0.90f) : th
 static void rebuildFavs(void)
 {
     carN[TAB_FAV] = 0;
+    for (int i = 0; i < MAX_GAMES; i++) favOrder[i] = -1;
     for (int i = 0; i < gameCount; i++)
-        if (!games[i].sep && games[i].fav) car[TAB_FAV][carN[TAB_FAV]++] = i;
+        if (!games[i].sep && games[i].fav) {
+            favOrder[i] = carN[TAB_FAV];
+            car[TAB_FAV][carN[TAB_FAV]++] = i;
+        }
     tabCount[TAB_FAV] = carN[TAB_FAV];
     if (sel[TAB_FAV] >= carN[TAB_FAV]) sel[TAB_FAV] = carN[TAB_FAV] > 0 ? carN[TAB_FAV] - 1 : 0;
 }
